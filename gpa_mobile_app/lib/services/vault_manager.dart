@@ -141,4 +141,36 @@ class VaultManager {
     final rows = await db.query('courses', where: 'semester_id = ?', whereArgs: [semesterId]);
     return rows;
   }
+
+  Future<int> deleteSemester(int semesterId) async {
+    final db = await database;
+    // delete related courses first
+    await db.delete('courses', where: 'semester_id = ?', whereArgs: [semesterId]);
+    return await db.delete('semesters', where: 'id = ?', whereArgs: [semesterId]);
+  }
+
+  Future<int> updateSemester(int semesterId, {int? totalCu, double? gpa, double? cgpa}) async {
+    final db = await database;
+    final Map<String, Object?> values = {};
+    if (totalCu != null) values['total_cu'] = totalCu;
+    if (gpa != null) values['gpa'] = gpa;
+    if (cgpa != null) values['cgpa'] = cgpa;
+    if (values.isEmpty) return 0;
+    return await db.update('semesters', values, where: 'id = ?', whereArgs: [semesterId]);
+  }
+
+  Future<void> replaceCoursesForSemester(int semesterId, List<Map<String, dynamic>> courses) async {
+    final db = await database;
+    // delete existing
+    await db.delete('courses', where: 'semester_id = ?', whereArgs: [semesterId]);
+    // insert new
+    for (final c in courses) {
+      await db.insert('courses', {
+        'semester_id': semesterId,
+        'name': c['name'],
+        'credit_units': c['credit_units'],
+        'grade_letter': c['grade_letter'],
+      });
+    }
+  }
 }

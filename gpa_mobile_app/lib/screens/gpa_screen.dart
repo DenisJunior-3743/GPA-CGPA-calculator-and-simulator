@@ -22,7 +22,7 @@ class _GpaScreenState extends State<GpaScreen> {
   final _vault = VaultManager();
 
   static const List<String> _grades = ['A', 'B+', 'B', 'C+', 'C', 'D+', 'D', 'F'];
-  static const List<int> _cus = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+  static const List<int> _cus = [1, 2, 3, 4, 5];
 
   void _addCourse() {
     setState(() {
@@ -82,11 +82,31 @@ class _GpaScreenState extends State<GpaScreen> {
     }
   }
 
+  int get _totalCu => _courses.fold<int>(0, (p, e) => p + e.creditUnits);
+
   Future<void> _saveSemester() async {
     final auth = Provider.of<AuthProvider>(context, listen: false);
     final messenger = ScaffoldMessenger.of(context);
     if (!auth.isLoggedIn) {
-      messenger.showSnackBar(const SnackBar(content: Text('Login or continue as guest to save your semester.')));
+      final shouldLogin = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: const Text('Login required'),
+          content: const Text('You need to be logged in to save semesters. Would you like to log in now?'),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(c).pop(false), child: const Text('No')),
+            TextButton(onPressed: () => Navigator.of(c).pop(true), child: const Text('Yes')),
+          ],
+        ),
+      );
+
+      if (shouldLogin == true) {
+        if (!mounted) return;
+        Navigator.pushNamed(context, '/login');
+      } else {
+        messenger.showSnackBar(const SnackBar(content: Text('Semester not saved. Login to enable saving.')));
+      }
+
       return;
     }
 
@@ -193,6 +213,11 @@ class _GpaScreenState extends State<GpaScreen> {
               ],
             ),
             const SizedBox(height: 8),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6.0),
+              child: Text('Total CU: $_totalCu', style: Theme.of(context).textTheme.bodyMedium),
+            ),
+            const SizedBox(height: 8),
             if (_lastGpa != null)
               Card(
                 color: Colors.white,
@@ -216,8 +241,8 @@ class _GpaScreenState extends State<GpaScreen> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.end,
                               children: [
-                                Text('GPA (rounded)', style: Theme.of(context).textTheme.bodySmall),
-                                Text(_lastGpa!.toStringAsFixed(2), style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold)),
+                                Text('GPA (truncated)', style: Theme.of(context).textTheme.bodySmall),
+                                Text(truncateDouble(_lastGpa!, 2).toStringAsFixed(2), style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold)),
                               ],
                             ),
                           ),

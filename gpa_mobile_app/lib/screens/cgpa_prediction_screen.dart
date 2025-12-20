@@ -165,7 +165,7 @@ class _CgpaPredictionScreenState extends State<CgpaPredictionScreen> {
       case 2:
       default:
         return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          const Text('Enter upcoming semester GPA and compute predicted CGPA.'),
+          const Text('Enter your  probable GPA and compute CGPA for the semester to be predic.'),
           const SizedBox(height: 8),
           TextField(controller: _upcomingGpaCtrl, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Upcoming semester GPA', hintText: 'e.g. 3.75')),
           const SizedBox(height: 12),

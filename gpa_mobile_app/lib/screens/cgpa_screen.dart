@@ -81,10 +81,121 @@ class _CgpaScreenState extends State<CgpaScreen> {
     }
   }
 
-  void _addSemesterDetail() {
-    setState(() {
-      _semesters.add([]);
-    });
+  Future<void> _addSemesterDetail() async {
+    // Decide where to insert the new semester.
+    // If we already have semesters loaded, append to the end so new semesters
+    // are always added after existing saved data. Otherwise compute target
+    // based on the selected academic year/semester.
+    int insertedIndex = -1;
+    if (_semesters.isNotEmpty) {
+      setState(() {
+        _semesters.add([{'cu': 2, 'grade': 'A'}]);
+        _initialized = true;
+      });
+      insertedIndex = _semesters.length - 1;
+    } else {
+      // Compute target index based on selected year/semester (0-based)
+      final targetIndex = ((_selectedYear - 1) * 2 + _selectedSemester) - 1;
+      setState(() {
+        if (targetIndex < 0) {
+          _semesters.add([]);
+          insertedIndex = 0;
+          _initialized = true;
+          return;
+        }
+
+        if (_semesters.length > targetIndex) {
+          // Insert at the desired position
+          _semesters.insert(targetIndex, [{'cu': 2, 'grade': 'A'}]);
+          insertedIndex = targetIndex;
+        } else if (_semesters.length == targetIndex) {
+          // Append at the end which matches the target
+          _semesters.add([{'cu': 2, 'grade': 'A'}]);
+          insertedIndex = _semesters.length - 1;
+        } else {
+          // Fill intermediate semesters with defaults, then append
+          while (_semesters.length < targetIndex) {
+            _semesters.add([{'cu': 2, 'grade': 'A'}]);
+          }
+          _semesters.add([{'cu': 2, 'grade': 'A'}]);
+          insertedIndex = _semesters.length - 1;
+        }
+        _initialized = true;
+      });
+    }
+
+    // After adding, offer to save the newly added semester to the vault
+    final auth = Provider.of<AuthProvider>(context, listen: false);
+    if (!auth.isLoggedIn || auth.userId == null) {
+      final goLogin = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: const Text('Save to vault'),
+          content: const Text('You are not logged in. Login to save semesters to the vault. Do you want to login now?'),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(c).pop(false), child: const Text('No')),
+            TextButton(onPressed: () => Navigator.of(c).pop(true), child: const Text('Yes')),
+          ],
+        ),
+      );
+      if (goLogin == true) {
+        if (!mounted) return;
+        Navigator.pushNamed(context, '/login');
+      }
+      return;
+    }
+
+    final save = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Save to vault'),
+        content: const Text('Do you want to save the newly added semester to your vault now?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(c).pop(false), child: const Text('No')),
+          TextButton(onPressed: () => Navigator.of(c).pop(true), child: const Text('Yes')),
+        ],
+      ),
+    );
+
+    if (save != true) return;
+
+    // Ensure insertedIndex is valid
+    if (insertedIndex < 0 || insertedIndex >= _semesters.length) return;
+    final sem = _semesters[insertedIndex];
+    int semTotalCu = 0;
+    double semPoints = 0.0;
+    final courseMaps = <Map<String, dynamic>>[];
+    const gradePoints = {"A": 5.0, "B+": 4.5, "B": 4.0, "C+": 3.5, "C": 3.0, "D+": 2.5, "D": 2.0, "F": 0.0};
+    for (var c in sem) {
+      final cu = c['cu'] as int;
+      final grade = (c['grade'] as String).toUpperCase();
+      final gp = gradePoints[grade] ?? 0.0;
+      semPoints += gp * cu;
+      semTotalCu += cu;
+      courseMaps.add({'name': 'Course', 'credit_units': cu, 'grade_letter': grade});
+    }
+
+    final semGpa = semTotalCu > 0 ? (semPoints / semTotalCu) : 0.0;
+
+    // compute cumulative up to this semester
+    int cumulativeCu = 0;
+    double cumulativePoints = 0.0;
+    for (int i = 0; i <= insertedIndex; i++) {
+      for (var c in _semesters[i]) {
+        final cu = c['cu'] as int;
+        final grade = (c['grade'] as String).toUpperCase();
+        final gp = gradePoints[grade] ?? 0.0;
+        cumulativePoints += gp * cu;
+        cumulativeCu += cu;
+      }
+    }
+    final cumulativeCgpa = cumulativeCu > 0 ? (cumulativePoints / cumulativeCu) : 0.0;
+
+    final insertedAcadYear = (insertedIndex ~/ 2) + 1;
+    final insertedSemNum = (insertedIndex % 2) + 1;
+    await _vault.saveSemester(auth.userId!, insertedAcadYear, insertedSemNum, semTotalCu, double.parse(semGpa.toStringAsFixed(4)), double.parse(cumulativeCgpa.toStringAsFixed(4)), courseMaps);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Semester saved to vault.')));
   }
 
   void _reset() {
@@ -277,7 +388,6 @@ class _CgpaScreenState extends State<CgpaScreen> {
                             ),
                             const SizedBox(height: 12),
                             Text('Choose a calculation mode below to get started:', style: Theme.of(context).textTheme.bodyMedium),
-                            const SizedBox(height: 8),
                             Text('• Quick Mode: Enter semester GPA + credit units', style: Theme.of(context).textTheme.bodySmall),
                             Text('• Detailed Mode: Enter individual course grades', style: Theme.of(context).textTheme.bodySmall),
                           ],
@@ -337,7 +447,7 @@ class _CgpaScreenState extends State<CgpaScreen> {
                           children: [
                             Text('We support two calculation modes:', style: Theme.of(context).textTheme.bodySmall),
                             const SizedBox(height: 6),
-                            Text('• By semester GPA + CU – quick but less accurate (≈0.01 difference). Use this when you only have rounded GPAs.', style: Theme.of(context).textTheme.bodySmall),
+                            Text('• By semester GPA + CU – quick but less accurate (≈0.01 difference). Use this when you only have truncated GPAs.', style: Theme.of(context).textTheme.bodySmall),
                             const SizedBox(height: 4),
                             Text('• By course credits + grades – most accurate. Enter each course CU and grade across semesters; we compute cumulative CGPA.', style: Theme.of(context).textTheme.bodySmall),
                             const SizedBox(height: 8),
@@ -440,34 +550,43 @@ class _CgpaScreenState extends State<CgpaScreen> {
                         decoration: const InputDecoration(labelText: 'Semester Credit Units'),
                       ),
                       const SizedBox(height: 8),
-                      Row(
+                      Column(
                         children: [
-                          ElevatedButton(
-                            onPressed: _semesterEntryIndex > 0 ? () => setState(() => _semesterEntryIndex--) : null,
-                            style: ButtonStyle(overlayColor: WidgetStateProperty.all(Colors.transparent)),
-                            child: const Text('Back'),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              ElevatedButton(
+                                onPressed: _semesterEntryIndex > 0 ? () => setState(() => _semesterEntryIndex--) : null,
+                                style: ButtonStyle(overlayColor: WidgetStateProperty.all(Colors.transparent)),
+                                child: const Text('Back'),
+                              ),
+                              const SizedBox(width: 16),
+                              ElevatedButton(
+                                onPressed: _semesterEntryIndex + 1 < _semesterGpaCtrls.length ? () => setState(() => _semesterEntryIndex++) : null,
+                                style: ButtonStyle(overlayColor: WidgetStateProperty.all(Colors.transparent)),
+                                child: const Text('Next'),
+                              ),
+                            ],
                           ),
-                          const SizedBox(width: 8),
-                          ElevatedButton(
-                            onPressed: _semesterEntryIndex + 1 < _semesterGpaCtrls.length ? () => setState(() => _semesterEntryIndex++) : null,
-                            style: ButtonStyle(overlayColor: WidgetStateProperty.all(Colors.transparent)),
-                            child: const Text('Next'),
+                          const SizedBox(height: 12),
+                          Center(
+                            child: ElevatedButton(
+                              onPressed: _semesterEntryIndex + 1 < _semesterGpaCtrls.length ? null : _computeCgpaFromSemesters,
+                              style: ButtonStyle(overlayColor: WidgetStateProperty.all(Colors.transparent)),
+                              child: const Text('Compute CGPA'),
+                            ),
                           ),
-                          const SizedBox(width: 8),
-                          ElevatedButton(
-                            onPressed: _computeCgpaFromSemesters,
-                            style: ButtonStyle(overlayColor: WidgetStateProperty.all(Colors.transparent)),
-                            child: const Text('Compute CGPA'),
+                          const SizedBox(height: 8),
+                          Center(
+                            child: TextButton(
+                              onPressed: _disposeQuickControllers,
+                              style: ButtonStyle(overlayColor: WidgetStateProperty.all(Colors.transparent)),
+                              child: const Text('Clear'),
+                            ),
                           ),
-                          const SizedBox(width: 8),
-                          ElevatedButton(
-                            onPressed: _disposeQuickControllers,
-                            style: ButtonStyle(overlayColor: WidgetStateProperty.all(Colors.transparent)),
-                            child: const Text('Clear'),
-                          ),
+                          const SizedBox(height: 12),
                         ],
                       ),
-                      const SizedBox(height: 12),
                       Card(
                         child: Padding(
                           padding: const EdgeInsets.all(12.0),
@@ -480,7 +599,7 @@ class _CgpaScreenState extends State<CgpaScreen> {
                               const SizedBox(height: 4),
                               Text('Displayed/Truncated (2 d.p.): ${_newCgpaTrunc2.isNotEmpty ? _newCgpaTrunc2 : '-'}'),
                               const SizedBox(height: 8),
-                              Text('Note: quick mode uses semester GPAs which may be rounded; expect ≈0.01 inaccuracy. For best accuracy use the detailed per-course mode.', style: Theme.of(context).textTheme.bodySmall),
+                              Text('Note: quick mode uses semester GPAs which may be truncated; expect ≈0.01 inaccuracy. For best accuracy use the detailed per-course mode.', style: Theme.of(context).textTheme.bodySmall),
                             ],
                           ),
                         ),
@@ -572,6 +691,7 @@ class _CgpaScreenState extends State<CgpaScreen> {
                     ..._semesters.asMap().entries.map((e) {
                       final sIdx = e.key;
                       final sem = e.value;
+                      final semTotalCu = sem.fold<int>(0, (p, c) => p + (c['cu'] as int));
                       return Card(
                         margin: const EdgeInsets.symmetric(vertical: 6),
                         child: Padding(
@@ -583,6 +703,7 @@ class _CgpaScreenState extends State<CgpaScreen> {
                                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                 children: [
                                   Text('Semester ${sIdx + 1}'),
+                                  Text('Total CU: $semTotalCu', style: Theme.of(context).textTheme.bodySmall),
                                   IconButton(
                                     onPressed: () => setState(() => _semesters.removeAt(sIdx)),
                                     style: ButtonStyle(overlayColor: WidgetStateProperty.all(Colors.transparent)),
@@ -600,7 +721,7 @@ class _CgpaScreenState extends State<CgpaScreen> {
                                     Expanded(child: Text('Course ${cIdx + 1}')),
                                     const SizedBox(width: 8),
                                     SizedBox(
-                                      width: 76,
+                                      width: 60,
                                       child: DropdownButton<int>(
                                         isExpanded: true,
                                         value: course['cu'],
@@ -610,7 +731,7 @@ class _CgpaScreenState extends State<CgpaScreen> {
                                     ),
                                     const SizedBox(width: 8),
                                     SizedBox(
-                                      width: 110,
+                                      width: 90,
                                       child: DropdownButton<String>(
                                         isExpanded: true,
                                         value: course['grade'],
@@ -628,11 +749,13 @@ class _CgpaScreenState extends State<CgpaScreen> {
                                 );
                               }),
                               const SizedBox(height: 6),
-                              ElevatedButton.icon(
-                                onPressed: () => _addCourseToSemester(sIdx),
-                                style: ButtonStyle(overlayColor: WidgetStateProperty.all(Colors.transparent)),
-                                icon: const Icon(Icons.add),
-                                label: const Text('Add course'),
+                              Center(
+                                child: ElevatedButton.icon(
+                                  onPressed: () => _addCourseToSemester(sIdx),
+                                  style: ButtonStyle(overlayColor: WidgetStateProperty.all(Colors.transparent)),
+                                  icon: const Icon(Icons.add),
+                                  label: const Text('Add course'),
+                                ),
                               ),
                             ],
                           ),
@@ -658,11 +781,17 @@ class _CgpaScreenState extends State<CgpaScreen> {
                           final int? userId = auth.userId;
                           final messenger = ScaffoldMessenger.of(context);
                           if (!isLoggedIn) {
-                            messenger.showSnackBar(const SnackBar(content: Text('Please login or continue as guest to save semesters.')));
+                            messenger.showSnackBar(const SnackBar(content: Text('Please login to save semesters.')));
                             return;
                           }
                           int cumulativeCu = 0;
                           double cumulativePoints = 0.0;
+                          // fetch existing semesters to avoid duplicates
+                          if (userId == null) return;
+                          final uid = userId;
+                          final existing = await _vault.getSemestersForUser(uid);
+                          final existingPairs = existing.map((s) => '${s['academic_year']}_${s['semester_num']}').toSet();
+                          int savedCount = 0;
                           for (int s = 0; s < _semesters.length; s++) {
                             final sem = _semesters[s];
                             int semTotalCu = 0;
@@ -681,12 +810,15 @@ class _CgpaScreenState extends State<CgpaScreen> {
                             cumulativeCu += semTotalCu;
                             cumulativePoints += semPoints;
                             final cumulativeCgpa = cumulativeCu > 0 ? (cumulativePoints / cumulativeCu) : 0.0;
-                            if (userId != null) {
-                              await _vault.saveSemester(userId, DateTime.now().year, s + 1, semTotalCu, double.parse(semGpa.toStringAsFixed(4)), double.parse(cumulativeCgpa.toStringAsFixed(4)), courseMaps);
-                            }
+                            final acadYear = (s ~/ 2) + 1;
+                            final semNum = (s % 2) + 1;
+                            final key = '${acadYear}_$semNum';
+                            if (existingPairs.contains(key)) continue; // don't re-save existing
+                            await _vault.saveSemester(uid, acadYear, semNum, semTotalCu, double.parse(semGpa.toStringAsFixed(4)), double.parse(cumulativeCgpa.toStringAsFixed(4)), courseMaps);
+                            savedCount++;
                           }
                           if (!mounted) return;
-                          messenger.showSnackBar(const SnackBar(content: Text('Semesters saved to vault.')));
+                          messenger.showSnackBar(SnackBar(content: Text(savedCount > 0 ? 'Saved $savedCount new semester(s) to vault.' : 'No new semesters to save.')));
                         },
                         icon: const Icon(Icons.save),
                         label: const Text('Save all semesters'),

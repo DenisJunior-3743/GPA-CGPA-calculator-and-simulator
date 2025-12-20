@@ -265,9 +265,9 @@ class _PredictGpaScreenState extends State<PredictGpaScreen> {
       case 0:
         return 'Enter current CGPA';
       case 1:
-        return 'Provide previous CU';
+        return 'Provide total CU for the current CGPA';
       case 2:
-        return 'Upcoming semester CU';
+        return 'Total CU for the semester to be predicted';
       case 3:
         return 'Target CGPA';
       case 4:
@@ -291,7 +291,7 @@ class _PredictGpaScreenState extends State<PredictGpaScreen> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text('Choose how to provide your previous credit units.'),
+            const Text('Choose how to provide your total credit units for the CGPA you have entered.'),
             const SizedBox(height: 8),
             SegmentedButton<int>(
               segments: const [
@@ -387,7 +387,7 @@ class _PredictGpaScreenState extends State<PredictGpaScreen> {
       case 2:
         return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           const SizedBox(height: 8),
-          const Text('Enter upcoming semester total CU.'),
+          const Text('Enter total CU for the semester to be predicted.'),
           const SizedBox(height: 8),
           SegmentedButton<bool>(
             segments: const [
@@ -425,7 +425,7 @@ class _PredictGpaScreenState extends State<PredictGpaScreen> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text('Predict CGPA', style: Theme.of(context).textTheme.titleMedium),
                 const SizedBox(height: 8),
-                Text('This tool predicts your cumulative CGPA after the upcoming semester. Provide your current CGPA and its associated total CU (directly or via semesters), then enter the upcoming semester GPA and CU. For best accuracy, enter GPA with more decimal places; otherwise expect ~0.01 inaccuracy.', style: Theme.of(context).textTheme.bodySmall),
+                Text('This tool can help you predict your GPA for the semester you have not completed. Provide your current CGPA and its associated total CU (directly or via semesters), then enter the upcoming semester GPA and CU. For best accuracy, enter GPA with more decimal places; otherwise expect ~0.01 inaccuracy.', style: Theme.of(context).textTheme.bodySmall),
               ]),
             ),
           ),
